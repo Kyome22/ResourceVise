@@ -20,7 +20,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         ImageConvertService(appDependencies).setHomeDirectory()
 
         Task(priority: .utility) { [appDependencies] in
-            await TemporaryFileCleanupService(appDependencies).cleanUp()
+            do {
+                let result = try await TemporaryFileCleanupService(appDependencies).cleanUp()
+                for error in result.removalErrors {
+                    logService.error(.failedToRemoveTemporaryFile(error))
+                }
+                guard result.fileCount > .zero else { return }
+                logService.notice(.cleanedUpTemporaryDirectory(
+                    fileCount: result.fileCount,
+                    byteCount: result.byteCount
+                ))
+            } catch {
+                logService.error(.failedToReadTemporaryDirectory(error))
+            }
         }
     }
 

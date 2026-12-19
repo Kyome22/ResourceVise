@@ -9,7 +9,7 @@ struct TemporaryFileCleanupServiceTests {
     private let temporaryDirectory = URL(filePath: "/Users/test/tmp", directoryHint: .isDirectory)
 
     @Test
-    func cleanUp_removes_every_item_directly_under_temporary_directory() async {
+    func cleanUp_removes_every_item_directly_under_temporary_directory() async throws {
         let removedFilenames = OSAllocatedUnfairLock<[String]>(initialState: [])
         let temporaryDirectory = temporaryDirectory
         let service = TemporaryFileCleanupService(.testDependencies(
@@ -27,7 +27,10 @@ struct TemporaryFileCleanupServiceTests {
                 }
             }
         ))
-        await service.cleanUp()
+        let result = try await service.cleanUp()
+        #expect(result.fileCount == 2)
+        #expect(result.byteCount == 2048)
+        #expect(result.removalErrors.isEmpty)
         #expect(removedFilenames.withLock(\.self) == [
             "CFNetworkDownload_AAAAAA.tmp",
             "CFNetworkDownload_BBBBBB.tmp",
@@ -35,7 +38,7 @@ struct TemporaryFileCleanupServiceTests {
     }
 
     @Test
-    func cleanUp_skips_items_outside_temporary_directory() async {
+    func cleanUp_skips_items_outside_temporary_directory() async throws {
         let removedFilenames = OSAllocatedUnfairLock<[String]>(initialState: [])
         let temporaryDirectory = temporaryDirectory
         let service = TemporaryFileCleanupService(.testDependencies(
@@ -54,12 +57,12 @@ struct TemporaryFileCleanupServiceTests {
                 }
             }
         ))
-        await service.cleanUp()
+        _ = try await service.cleanUp()
         #expect(removedFilenames.withLock(\.self).isEmpty)
     }
 
     @Test
-    func cleanUp_continues_when_remove_item_throws() async {
+    func cleanUp_continues_when_remove_item_throws() async throws {
         let removedFilenames = OSAllocatedUnfairLock<[String]>(initialState: [])
         let temporaryDirectory = temporaryDirectory
         let service = TemporaryFileCleanupService(.testDependencies(
@@ -79,7 +82,9 @@ struct TemporaryFileCleanupServiceTests {
                 }
             }
         ))
-        await service.cleanUp()
+        let result = try await service.cleanUp()
+        #expect(result.fileCount == 1)
+        #expect(result.removalErrors.count == 1)
         #expect(removedFilenames.withLock(\.self) == ["removable.tmp"])
     }
 
@@ -94,7 +99,9 @@ struct TemporaryFileCleanupServiceTests {
                 }
             }
         ))
-        await service.cleanUp()
+        await #expect(throws: URLError.self) {
+            try await service.cleanUp()
+        }
         #expect(removedFilenames.withLock(\.self).isEmpty)
     }
 }
